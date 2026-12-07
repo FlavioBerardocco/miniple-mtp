@@ -17,6 +17,7 @@ import torch
 import torch.nn as nn
 
 from model import MiniPLE, MiniPLEConfig
+import mtp
 from muon import MuonAdamW
 from sampled_softmax import CandidateBuilder, pr360_candidate_count, schedule_transitions
 from data_progress import read_progress, wait_for_tokens
@@ -205,6 +206,20 @@ def parse_args():
     p.add_argument(
         "--full-softmax-at-decay", action=argparse.BooleanOptionalAction, default=True,
         help="End sampled softmax when WSD cooldown starts",
+    )
+    # Literal choices: scripts/check_starter.py executes parse_args() in isolation.
+    p.add_argument(
+        "--mtp-schedule",
+        choices=["off", "anneal", "anneal-shuffled"],
+        default="off",
+        help="Training-only parameter-free multi-token prediction (mtp.py). off = baseline; "
+             "anneal = t+2/t+3 terms that reach zero by 2/3 of training; anneal-shuffled = "
+             "same weights with shuffled future labels (mechanism ablation)",
+    )
+    p.add_argument(
+        "--stop-after-steps", type=int, default=0,
+        help="Pilot runs: stop after this many completed updates of the unchanged full "
+             "schedule and save latest.pt (0 = run to the end)",
     )
     p.add_argument("--compile", action="store_true")
     p.add_argument(
@@ -476,6 +491,10 @@ def main():
                  "log_interval", "ce_chunk_size"):
         if getattr(args, name) <= 0:
             raise ValueError(f"--{name.replace('_', '-')} must be positive")
+    if args.mtp_schedule not in mtp.MTP_SCHEDULES:
+        raise ValueError(f"Unknown --mtp-schedule {args.mtp_schedule!r}")
+    if args.stop_after_steps < 0:
+        raise ValueError("--stop-after-steps must be 0 (disabled) or positive")
     args.out_dir.mkdir(parents=True, exist_ok=True)
 
     random.seed(args.seed)
@@ -644,7 +663,22 @@ def main():
         "decay_data": "l3_mix",
         "decay_required_tokens": required_tokens,
         "dtype": str(dtype),
+        # Training-only MTP objective. Stored in every checkpoint and checked on
+        # resume; the auxiliary targets are planned here and logged separately
+        # from the 2,999,910,400 input tokens, which are counted only once.
+        "mtp_schedule": args.mtp_schedule,
+        "mtp_definition": mtp.definition(args.mtp_schedule),
+        "mtp_planned_aux_targets": (
+            mtp.aux_target_counts(total_steps, total_steps,
+                                  args.micro_batch * args.grad_accum, args.seq_len)
+            if args.mtp_schedule != "off" else None
+        ),
     }
+    if args.stop_after_steps and args.stop_after_steps >= total_steps:
+        raise ValueError(
+            f"--stop-after-steps must be smaller than the {total_steps:,} scheduled updates "
+            "(use 0 to run to the end)"
+        )
 
     print(f"effective tokens/update: {tokens_per_step:,}")
     print(
@@ -675,6 +709,14 @@ def main():
         print("validation loss remains full-vocabulary cross entropy")
     else:
         print("sampled softmax: off (full vocabulary for every training step)")
+    if args.mtp_schedule != "off":
+        planned = schedule["mtp_planned_aux_targets"]
+        print(
+            f"MTP ({args.mtp_schedule}, training only): t+3 for steps 0-"
+            f"{mtp.active_steps(3, total_steps) - 1:,}, t+2 for steps 0-"
+            f"{mtp.active_steps(2, total_steps) - 1:,}, then next-token only; auxiliary "
+            f"targets logged separately: t+2 {planned['t+2']:,}, t+3 {planned['t+3']:,}"
+        )
 
     start_step = 0
     if ckpt is not None:
@@ -687,6 +729,8 @@ def main():
         if "scaler" in ckpt:
             scaler.load_state_dict(ckpt["scaler"])
         ckpt_schedule = ckpt.get("schedule")
+        # A checkpoint without MTP keys (baseline, older code) counts as "off".
+        mtp.check_resume(ckpt_schedule or {}, schedule)
         if ckpt_schedule is not None:
             if ckpt_schedule.get("dtype", str(dtype)) != str(dtype):
                 raise ValueError("Resume dtype mismatch; keep --dtype unchanged")
@@ -769,6 +813,46 @@ def main():
     recent_steps = 0
     window_tokens = 0
     window_start = time.perf_counter()
+
+    if args.stop_after_steps and args.stop_after_steps <= start_step:
+        raise ValueError(
+            f"--stop-after-steps {args.stop_after_steps} is not after the resumed step "
+            f"{start_step}; unset it (STOP_AFTER_STEPS) to continue the run"
+        )
+    # MTP bookkeeping. Nothing below changes the computation when the schedule
+    # is off or when the current step has no auxiliary weight.
+    mtp_enabled = args.mtp_schedule != "off"
+    mtp_shuffle = args.mtp_schedule == "anneal-shuffled"
+    rows_per_step = args.micro_batch * args.grad_accum
+    n_offsets = mtp.MAX_AUX_OFFSET - 1  # t+2, t+3
+    recent_objective = torch.zeros((), device=device, dtype=torch.float32)
+    recent_aux = torch.zeros(n_offsets, device=device, dtype=torch.float32)
+    recent_aux_steps = [0] * n_offsets
+
+    def training_loss(x, y, labels, step, micro, mtp_w, **softmax_kwargs):
+        """Loss to backpropagate for one microbatch, already divided by grad-accum.
+
+        Returns (loss, detached next-token term / grad-accum, detached unweighted
+        auxiliary terms or None). Without auxiliary weights this is exactly the
+        baseline expression. With MTP, `labels` are the next-token labels seen by
+        the loss (token ids, or candidate positions under the sampled softmax);
+        the future labels are derived from them, the model returns the unweighted
+        means (CE_1, CE_2, ...) and the schedule weights are applied here, in
+        eager mode, so their changing values never recompile the model.
+        """
+        if not mtp_w:
+            loss = model(x, y, **softmax_kwargs) / args.grad_accum
+            return loss, loss.detach(), None
+        aux_labels = mtp.future_labels(
+            labels, len(mtp_w), shuffle=mtp_shuffle, seed=args.seed, step=step, micro=micro,
+        )
+        terms = model(x, y, mtp_labels=aux_labels, **softmax_kwargs)
+        objective = terms[0]
+        for weight, term in zip(mtp_w, terms[1:]):
+            objective = objective + weight * term
+        return (objective / args.grad_accum, terms[0].detach() / args.grad_accum,
+                torch.stack([term.detach() for term in terms[1:]]))
+
     log_metrics(args.out_dir, "start", step=start_step, total_steps=total_steps,
                 resume=str(args.resume) if args.resume else None,
                 args={k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()},
@@ -802,6 +886,11 @@ def main():
         optimizer.record_diagnostics = (step + 1) % args.log_interval == 0 or step == start_step
 
         loss_accum = torch.zeros((), device=device, dtype=torch.float32)
+        # Auxiliary weights (w2[, w3]) of this step; () = next-token only.
+        mtp_w = mtp.mtp_weights(step, total_steps) if mtp_enabled else ()
+        if mtp_enabled:
+            objective_accum = torch.zeros((), device=device, dtype=torch.float32)
+            aux_accum = torch.zeros(n_offsets, device=device, dtype=torch.float32)
         requested_p = (
             pr360_candidate_count(
                 step, total_steps, vocab_size,
@@ -810,7 +899,7 @@ def main():
             if sampled_builder is not None else 0
         )
         actual_candidate_counts = []
-        for _ in range(args.grad_accum):
+        for micro in range(args.grad_accum):
             if requested_p:
                 x, y, cpu_targets = active_loader.next_batch(return_cpu_targets=True)
                 candidates_np, target_pos_np, actual_p = sampled_builder.build(
@@ -825,19 +914,28 @@ def main():
                         target_pos = target_pos.pin_memory()
                     candidates = candidates.to(device, non_blocking=(device.type == "cuda"))
                     target_pos = target_pos.to(device, non_blocking=(device.type == "cuda"))
+                    # Under the sampled softmax the labels are candidate
+                    # positions (flat, one per target), so the future labels
+                    # come from target_pos viewed as (micro-batch, seq-len).
                     with autocast_context(device, dtype):
-                        loss = model(
-                            x, y, sampled_candidates=candidates, sampled_targets=target_pos
-                        ) / args.grad_accum
+                        loss, next_token, aux = training_loss(
+                            x, y, target_pos.view(y.shape), step, micro, mtp_w,
+                            sampled_candidates=candidates, sampled_targets=target_pos,
+                        )
                 else:
                     with autocast_context(device, dtype):
-                        loss = model(x, y) / args.grad_accum
+                        loss, next_token, aux = training_loss(x, y, y, step, micro, mtp_w)
             else:
                 x, y = active_loader.next_batch()
                 actual_candidate_counts.append(vocab_size)
                 with autocast_context(device, dtype):
-                    loss = model(x, y) / args.grad_accum
-            loss_accum.add_(loss.detach().float())
+                    loss, next_token, aux = training_loss(x, y, y, step, micro, mtp_w)
+            # "loss" in the logs stays the next-token training CE, as in the control.
+            loss_accum.add_(next_token.float())
+            if mtp_enabled:
+                objective_accum.add_(loss.detach().float())
+                if aux is not None:
+                    aux_accum[:aux.numel()].add_(aux.float() / args.grad_accum)
             scaler.scale(loss).backward()
 
         scaler.unscale_(optimizer)
@@ -852,6 +950,11 @@ def main():
         recent_loss.add_(loss_accum)
         recent_steps += 1
         window_tokens += tokens_per_step
+        if mtp_enabled:
+            recent_objective.add_(objective_accum)
+            recent_aux.add_(aux_accum)
+            for index in range(len(mtp_w)):
+                recent_aux_steps[index] += 1
 
         if (step + 1) % args.log_interval == 0 or step == start_step:
             if device.type == "cuda":
@@ -870,22 +973,46 @@ def main():
                 "full" if p_min >= vocab_size else
                 f"P={p_min:,}" if p_min == p_max else f"P={p_min:,}-{p_max:,}"
             )
+            # MTP fields are logged apart from the next-token "loss": the
+            # composite objective and the t+k terms are different quantities and
+            # must never be compared with the full-vocabulary validation CE.
+            mtp_fields = {}
+            mtp_status = ""
+            if mtp_enabled:
+                aux_sums = recent_aux.tolist()
+                aux_means = [total / count if count else None
+                             for total, count in zip(aux_sums, recent_aux_steps)]
+                weights = list(mtp_w) + [0.0] * (n_offsets - len(mtp_w))
+                counts = mtp.aux_target_counts(step + 1, total_steps, rows_per_step, args.seq_len)
+                mtp_fields["objective"] = float((recent_objective / max(1, recent_steps)).item())
+                for index, offset in enumerate(range(2, mtp.MAX_AUX_OFFSET + 1)):
+                    mtp_fields[f"mtp_w{offset}"] = weights[index]
+                    mtp_fields[f"mtp_ce_t{offset}"] = aux_means[index]
+                    mtp_fields[f"mtp_aux_targets_t{offset}"] = counts[f"t+{offset}"]
+                mtp_status = " | mtp w " + "/".join(f"{w:.3f}" for w in weights) + " ce " + "/".join(
+                    "-" if mean is None else f"{mean:.4f}" for mean in aux_means
+                )
             print(
                 f"step {step+1:6d}/{total_steps} | {stage:18s} | "
                 f"tokens {processed/1e6:7.1f}M | loss {avg_loss:.4f} | "
                 f"lr {lr:.2e} | grad {float(grad_norm):.2f} | "
-                f"softmax {softmax_status} | {tok_s:,.0f} tok/s{mem}"
+                f"softmax {softmax_status} | {tok_s:,.0f} tok/s{mem}{mtp_status}"
             )
             log_metrics(args.out_dir, "train", step=step + 1, tokens=processed,
                         stage=stage, loss=avg_loss, averaged_steps=recent_steps,
                         lr=lr, grad_norm=float(grad_norm), tokens_per_second=tok_s,
                         candidate_min=p_min, candidate_max=p_max,
                         **{"muon_lr": optimizer.param_groups[0]["lr"],
-                           **optimizer.diagnostics()})
+                           **optimizer.diagnostics()},
+                        **mtp_fields)
             recent_loss.zero_()
             recent_steps = 0
             window_tokens = 0
             window_start = time.perf_counter()
+            if mtp_enabled:
+                recent_objective.zero_()
+                recent_aux.zero_()
+                recent_aux_steps = [0] * n_offsets
 
         if (args.eval_interval > 0 and (step + 1) % args.eval_interval == 0) or step + 1 == total_steps:
             # Avoid compiling a second train/eval graph and a partial-batch graph.
@@ -926,12 +1053,31 @@ def main():
             )
             save_checkpoint(latest, raw_model, optimizer, step, states, args, schedule, scaler)
 
+        if args.stop_after_steps and step + 1 == args.stop_after_steps:
+            # Pilot: same schedule as the full run, stopped early. The saved
+            # latest.pt can resume the same run; no final checkpoint is written.
+            latest = args.out_dir / "latest.pt"
+            if not (args.save_interval > 0 and (step + 1) % args.save_interval == 0):
+                states = all_loader_states(
+                    stage1_loader, decay_l3_loader, decay_l2_loader, val_loader, sampled_builder
+                )
+                save_checkpoint(latest, raw_model, optimizer, step, states, args, schedule, scaler)
+            extra = ({"mtp_aux_targets": mtp.aux_target_counts(
+                step + 1, total_steps, rows_per_step, args.seq_len)} if mtp_enabled else {})
+            log_metrics(args.out_dir, "stopped", step=step + 1,
+                        tokens=(step + 1) * tokens_per_step, reason="--stop-after-steps",
+                        checkpoint=str(latest), **extra)
+            print(f"stopped after {step + 1:,} updates (--stop-after-steps); saved {latest}")
+            return
+
     states = all_loader_states(stage1_loader, decay_l3_loader, decay_l2_loader, val_loader, sampled_builder)
     final_path = args.out_dir / "final_l3_mix.pt"
     save_checkpoint(final_path, raw_model, optimizer, total_steps - 1, states, args, schedule, scaler)
     print(f"saved {final_path}")
+    extra = ({"mtp_aux_targets": mtp.aux_target_counts(
+        total_steps, total_steps, rows_per_step, args.seq_len)} if mtp_enabled else {})
     log_metrics(args.out_dir, "complete", step=total_steps,
-                tokens=total_steps * tokens_per_step, checkpoint=str(final_path))
+                tokens=total_steps * tokens_per_step, checkpoint=str(final_path), **extra)
 
 
 if __name__ == "__main__":

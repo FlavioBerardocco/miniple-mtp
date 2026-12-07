@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import math
-from typing import Optional
+from typing import Optional, Sequence
 
 import torch
 import torch.nn as nn
@@ -492,12 +492,24 @@ class MiniPLE(nn.Module):
         return_logits: bool = False,
         sampled_candidates: Optional[torch.Tensor] = None,
         sampled_targets: Optional[torch.Tensor] = None,
+        mtp_labels: Optional[Sequence[torch.Tensor]] = None,
     ):
+        """Return the mean next-token loss (or logits) exactly as before.
+
+        Training-only MTP (see mtp.py): when `mtp_labels` is a non-empty list,
+        element j holds the labels k = j + 2 tokens ahead, shape (B, T - k + 1),
+        in the same label space as the next-token labels (token ids, or
+        candidate positions under the sampled softmax). The loss is then the
+        tuple (CE_1, CE_2, ...) of unweighted means; the caller applies the
+        schedule weights outside the compiled graph, so changing weight values
+        never triggers a recompilation. Validation never passes `mtp_labels`.
+        """
         hidden = self._decoder(input_ids)
 
         loss = None
         if targets is not None:
             flat_h = hidden.reshape(-1, self.cfg.d_model)
+            sampled_weight = None  # None selects the full tied vocabulary
             if sampled_candidates is not None:
                 if sampled_targets is None:
                     raise ValueError("sampled_targets is required with sampled_candidates")
@@ -517,6 +529,25 @@ class MiniPLE(nn.Module):
             else:
                 flat_y = targets.reshape(-1)
                 loss = self._linear_ce(flat_h, flat_y)
+            if mtp_labels:
+                # Score the same hidden state h_t against the target k tokens
+                # ahead with the same output weight (no new parameter). Only
+                # positions t = 0 .. T-k have that target inside their row.
+                terms = [loss]
+                batch, seq_len = hidden.shape[:2]
+                for offset, labels in enumerate(mtp_labels, start=2):
+                    n_valid = seq_len - offset + 1
+                    if tuple(labels.shape) != (batch, n_valid):
+                        raise ValueError(
+                            f"mtp_labels for t+{offset} must have shape {(batch, n_valid)}, "
+                            f"got {tuple(labels.shape)}"
+                        )
+                    terms.append(self._linear_ce(
+                        hidden[:, :n_valid].reshape(-1, self.cfg.d_model),
+                        labels.reshape(-1),
+                        weight=sampled_weight,
+                    ))
+                loss = tuple(terms)
             if not return_logits:
                 return loss
 

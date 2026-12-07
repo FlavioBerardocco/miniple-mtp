@@ -27,7 +27,11 @@ def save_loss_plots(out_dir: Path) -> None:
     validation = [r for r in records if r.get("event") == "validation"]
     if not training and not validation:
         return
-    fig, axes = plt.subplots(1, 2, figsize=(13, 4.5), layout="constrained")
+    # Runs with --mtp-schedule anneal* log their training terms separately; plot
+    # them on a third panel. Runs without MTP keep the original two panels.
+    mtp_rows = [r for r in training if "mtp_ce_t2" in r]
+    fig, axes = plt.subplots(1, 3 if mtp_rows else 2, figsize=(19.5 if mtp_rows else 13, 4.5),
+                             layout="constrained")
     for width in sorted({r["candidate_max"] for r in training}):
         rows = [r for r in training if r["candidate_max"] == width]
         label = "Full vocabulary" if width == 32768 else f"{width:,} candidates"
@@ -53,6 +57,20 @@ def save_loss_plots(out_dir: Path) -> None:
                 ax.text(boundary / 1e9, .98, label, rotation=90, va="top", fontsize=7,
                         transform=ax.get_xaxis_transform())
         ax.set(title=title, xlabel="Predicted tokens (billions)", ylabel="Cross entropy")
+        ax.grid(alpha=.25)
+    if mtp_rows:
+        ax = axes[2]
+        for key, label in (("loss", "Next-token term (as panel 1)"),
+                           ("mtp_ce_t2", "t+2 term (unweighted)"),
+                           ("mtp_ce_t3", "t+3 term (unweighted)"),
+                           ("objective", "Weighted objective (optimized)")):
+            rows = [r for r in mtp_rows if r.get(key) is not None]
+            if rows:
+                ax.plot([r["tokens"] / 1e9 for r in rows], [r[key] for r in rows],
+                        linewidth=1, marker="." if len(rows) == 1 else None, label=label)
+        ax.legend(fontsize=8)
+        ax.set(title="MTP training terms (never compare with validation CE)",
+               xlabel="Predicted tokens (billions)", ylabel="Cross entropy (training objective)")
         ax.grid(alpha=.25)
     fig.suptitle(out_dir.name)
     for extension in ("png", "svg"):
