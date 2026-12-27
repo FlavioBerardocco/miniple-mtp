@@ -1,0 +1,47 @@
+\section{Results}
+\label{sec:results}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig_val_ce.pdf}
+\caption{(a)~Frozen validation CE every 250 updates (clipped; the supplied baseline is hidden under R0$'$); shading: MTP with $t{+}2$, $t{+}3$ (dark) and $t{+}2$ only (light); line: cooldown. (b)~Gap to the control once MTP is off; band: $\pm\varepsilon$.}
+\label{fig:curves}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\caption{Zero-shot accuracy (\%)~\cite{hellaswag,piqa,arc} as \texttt{acc}\,/\,\texttt{acc\_norm}; course metric underlined; one standard error ${\approx}\,0.5$, 1.1, 1.0, 1.25.}
+\label{tab:bench}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Run & HellaSwag & PIQA & ARC-Easy & ARC-Chall. \\
+\midrule
+Supplied & 29.47\,/\,\underline{32.60} & \underline{64.85}\,/\,62.84 & \underline{54.63}\,/\,47.60 & 21.42\,/\,\underline{26.37} \\
+R0$'$ & 29.72\,/\,\underline{33.13} & \underline{64.47}\,/\,62.30 & \underline{54.17}\,/\,48.11 & 23.29\,/\,\underline{24.91} \\
+R1 & 29.66\,/\,\underline{33.62} & \underline{63.71}\,/\,63.00 & \underline{53.83}\,/\,48.19 & 21.50\,/\,\underline{25.00} \\
+R2 & 29.63\,/\,\underline{32.99} & \underline{63.60}\,/\,62.35 & \underline{52.15}\,/\,44.44 & 22.87\,/\,\underline{25.00} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Final model and result.}
+The final model is the unchanged architecture trained with annealed MTP (R1), our only full-scale change, at no parameter or inference cost.
+R1 ends 0.0097 nats below R0$'$ ($5.1\varepsilon$) and 0.0177 below R2, so both conditions hold and the hypothesis is \emph{supported} (\cref{tab:main}).
+R1 is also 0.0078 below the supplied baseline (another machine).
+
+\paragraph{Interpretation.}
+While MTP is on, the shared logits must also cover $t{+}2$ and $t{+}3$, and R1 trails R0$'$ by up to 0.40 nats (\cref{fig:curves}a); it passes R0$'$ at the first evaluation after MTP ends (update 12,250) and widens its lead through the cooldown (\cref{fig:curves}b).
+The ablation isolates the mechanism: at equal weights, candidates and cost, R2's auxiliary training CE (sampled softmax) stays at 7.9--8.4 nats up to update 6,100 while R1's $t{+}2$ term falls to 5.5, and R2 ends 0.0081 \emph{above} the control.
+So the gain comes from the true near future, not from extra gradient signal or regularization.
+Zero-shot accuracy did not improve: all R1\,$-$\,R0$'$ differences (\cref{tab:bench}) are within 1.5 standard errors.
+
+\paragraph{Cost and limitations.}
+All attempts took 33.0 GPU-hours (P0 0.34, P 0.32, R1 10.94, R0$'$ 10.59 with 0.30\,h of replay, R2 10.86) plus setup, tests and evaluation; R0$'$ had a warm compilation cache, so we make no speed claims.
+The result rests on one seed ($\varepsilon$ reflects same-seed reproduction, not seed variance) and the development set, and the switch-off points were copied, not tuned.
+Next, seeds 1338 and 1339 for R0$'$ and R1 (about 43 GPU-hours) would measure seed variance, the largest open uncertainty.
+
+\paragraph{Reproduction.}
+Course code \texttt{99aa2da}~\cite{miniple} plus our patch (SHA256 \texttt{32c605a5}\ldots; \texttt{docs/MTP.md}), run with the stock launcher (\texttt{MTP\_SCHEDULE} = \texttt{anneal}, \texttt{anneal-shuffled} or \texttt{off}) and evaluators~\cite{lmeval} on PyTorch 2.8.0, FlashAttention 2.8.3~\cite{flashattn2} and Liger 0.8.4; data hashes verified.
+Checkpoint SHA256: R0$'$ \texttt{fbbaebfa}\ldots, R1 \texttt{e762fe58}\ldots, R2 \texttt{e9e5fd3b}\ldots

@@ -1,0 +1,32 @@
+\section{Evaluated Approaches}
+\label{sec:approaches}
+
+\paragraph{Why Track A, and what we screened.}
+Track~A isolates how much a model learns from fixed data, with a supplied control and one frozen metric, and needs no timing protocol (B, C), new data (D, F) or new evaluation (E), which suited one rented GPU.
+On CPU we screened about 30 ideas, checking each variant's parameter count, causality and gradients (\eg depth/width and PLE trades, gated attention, SwiGLU, z-loss, full softmax throughout, a $1-\sqrt{x}$ cooldown~\cite{hagele2024}).
+Soft-MTP heads add 11.2M parameters and lose to next-token training at 167M~\cite{teoh2026}; gated attention~\cite{qiu2025} was shown from 1.7B up, and MiniPLE already has sinks; hashed n-gram tables exceed the parameter band~\cite{miniple}.
+The $1-\sqrt{x}$ cooldown was CPU-tested but never run on GPU, to keep one main factor.
+Annealed MTP won: no extra parameters, unchanged inference and validation, a measured ablation in its source, and sampled-softmax compatibility.
+
+\paragraph{Method.}
+For updates $s<12{,}207$ the loss becomes
+\begin{equation}
+L=\mathrm{CE}_1+w_2(s)\,\mathrm{CE}_2+w_3(s)\,\mathrm{CE}_3 ,
+\end{equation}
+where $\mathrm{CE}_k$ is the mean CE of predicting token $t{+}k$ from the \emph{same} logits that predict $t{+}1$, over positions whose target lies in the same row.
+With $x=s/18{,}310$, $w_3=0.25(1-3x)$ and $w_2=0.5$ for $s<6{,}104$, then $w_2=0.5(2-3x)$ up to $s=12{,}206$, as in the source~\cite{moddedmtp}; the rest of training, including the cooldown, is next-token only.
+The model keeps 146,496,016 parameters (0 auxiliary).
+Sampled-softmax candidates depend only on the $t{+}1$ targets, so they match the control's, and each $t{+}2$/$t{+}3$ target is a later $t{+}1$ target, hence a candidate.
+Input tokens count once; auxiliary prediction events are logged apart (\cref{tab:main}).
+The ablation R2 keeps weights, schedule and cost but permutes the future labels within each microbatch.
+
+\paragraph{Correctness checks.}
+Twenty-eight new unit tests and a float64 script verify candidate coverage, loss and all gradients against an explicit log-softmax (relative error ${\sim}10^{-15}$), causality, exact accumulation, bit-identical resume, and bit-identical original training with the option off.
+On the GPU, Liger~\cite{liger} matches float64 within $8\times10^{-6}$ in fp32; one bf16 test fails on a tiny sink gradient, as it does for unmodified code, so we kept the test and report it.
+
+\paragraph{What did not go to plan.}
+The parity pilot P0 (unchanged code, 500 updates) missed our tolerance ($+0.00344$ against 0.003) although the evaluator reproduced 3.0082440 exactly; as pre-registered, we trained the control R0$'$ ourselves and fixed the rule before any R1 result.
+In hindsight the tolerance was too tight: P0 and R0$'$ differ by 0.0045 at update 500.
+The MTP pilot P was only functional ($-10.8\%$ tokens/s, 19.30\,GiB, more early clipping, CE $+0.35$ at update 500).
+R0$'$ was interrupted at update 6,560 and resumed from 6,000 (91,750,400 replayed tokens, counted).
+R2 was decided only after seeing R1 and R0$'$; its planned condition held.

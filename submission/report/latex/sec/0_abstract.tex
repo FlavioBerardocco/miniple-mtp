@@ -1,0 +1,8 @@
+\begin{abstract}
+\textbf{Track A: lower loss at the same token budget, from random initialization.}
+We test whether parameter-free multi-token prediction (MTP), annealed to zero during training, lets the 146.5M-parameter MiniPLE model learn more from exactly 2,999,910,400 tokens.
+The next-token logits also learn the tokens two and three steps ahead, with weights that decay to zero by two thirds of training.
+On one RTX~3090 (seed 1337) the frozen validation cross-entropy (CE) is \textbf{3.0005}, against 3.0101 for an unchanged control trained on the same machine ($-0.0097$, five times our reproduction gap $\varepsilon=0.0019$) and 3.0082 for the supplied baseline.
+With shuffled future targets, the ablation ends at 3.0182, so the gain needs the true future tokens.
+Our pre-registered rule rates the hypothesis \emph{supported}, as a single-seed, development-set result; benchmark accuracies do not change measurably.
+\end{abstract}

@@ -1,0 +1,238 @@
+{
+  "schema_version": 1,
+  "status": "final",
+  "track": "A",
+  "run_name": "r1_mtp_anneal",
+  "hypothesis": "Parameter-free multi-token prediction (targets t+2 and t+3 scored with the same next-token logits), with weights annealed to zero by update 12,207, lowers MiniPLE's final frozen next-token CE at the exact Track A budget because the model learns from the true near-future tokens.",
+  "code_revision_or_patch": "spindro/miniple-challenge@99aa2da1d91f8873be886a2662cdc4d8d21f2547 plus mtp_schedule.patch (SHA256 32c605a5ec0408342b7f78f2cd42192933ba1e82441c18bd32074fa536ed9460), committed in this repository as 4662be5fd9cf6f0848f2ad52a4e940c2e284f09b ('Add parameter-free annealed MTP option (--mtp-schedule)') (git tree ca0d2eb67bb433d45ad370b03c19147e69861b45); on the GPU instance the same patch was commit f6cbbf9e3a32d82f91bb9e2e48b15efd00d16d3c",
+  "command": "GPU_ID=0 OUT_DIR=runs/r1_mtp_anneal MTP_SCHEDULE=anneal bash scripts/train.sh",
+  "seed": 1337,
+  "starting_condition": "random initialization (scratch training, no pretrained weights)",
+  "base_checkpoint_sha256": null,
+  "inherited_training_tokens": 0,
+  "parameters": {
+    "unique_total_during_training": 146496016,
+    "trainable": 146496016,
+    "active_per_token": 146496016,
+    "auxiliary": 0,
+    "deployed": 146496016
+  },
+  "data": {
+    "manifest": "baselines/3b/data.sha256 (all 6 lines OK with sha256sum --check on the GPU instance); start-event data_fingerprint 4a82930e7bf492ed1b3e01e7d20327c010858821fb4c4404cf19296fda34f16c, identical to the supplied baseline's",
+    "tokenizer_sha256": "78025606dd6a505cd74f4b187866bf5540ee83239131aa2f1ddefdfd2e104272",
+    "validation_sha256": "cd9b0e5cbf20e45922905d249a1dfe397d66abe886aa622d2632eaeb604e81a8",
+    "sources_and_revisions": [
+      "Course prepared 3B corpus (spindro/miniple-challenge data release data-3b-v1), installed unchanged with scripts/download_data.py and checked with train.py --validate-data-only"
+    ],
+    "mixture_by_token_count": {
+      "stage1_l2.bin": 1499955200,
+      "decay_l2.bin": 899973120,
+      "decay_l3_qa.bin": 299991040,
+      "decay_l3_style.bin": 299991040
+    },
+    "nonpadding_token_exposures": 2999910400,
+    "replayed_tokens": 0,
+    "auxiliary_prediction_events": {
+      "t+2": 1999018320,
+      "t+3": 999102720
+    },
+    "sft_unmasked_response_tokens": null
+  },
+  "training": {
+    "effective_batch_tokens": 163840,
+    "context_length": 2048,
+    "optimizer_and_schedule": "Unchanged from the supplied baseline: Muon (87,736,320 parameters, peak LR 8e-4, weight decay 0.1) and AdamW (58,759,696 parameters, peak LR 6e-4, no decay), gradient clipping 1.0; WSD schedule with 62 warmup updates, stable LR to update 12,817, data mix from update 9,155, linear cooldown to zero at update 18,310; sampled softmax (modded-nanogpt PR #360 schedule) with P=10,240 candidates to update 10,437, 14,336 to 12,817, then the full vocabulary. Only change: training loss CE_1 + w2*CE_2 + w3*CE_3 with weights [1, 0.5, 0.25*(1-3x)] for 3s<total; [1, 0.5*(2-3x)] for 3s<2*total; then [1] (x = step/18,310); reduction: CE_1 + sum_k w_k * mean over in-row positions of CE_k (not divided by sum of weights)",
+    "precision": "bf16 autocast",
+    "eval_grid_tokens": 40960000,
+    "all_attempts_gpu_hours": 33.05
+  },
+  "evaluation": {
+    "final_ce": 3.0004735440015793,
+    "target_ce": 3.0082439556717873,
+    "target_reached": true,
+    "preceding_evaluation": {
+      "step": 18250,
+      "tokens": 2990080000,
+      "ce": 3.0009245425462723,
+      "source": "trainer validation event in runs/r1_mtp_anneal/metrics.jsonl (frozen 128x2048 full-vocabulary protocol)"
+    },
+    "qualifying_evaluation": {
+      "step": 18310,
+      "tokens": 2999910400,
+      "ce": 3.0004735440015793,
+      "source": "runs/r1_mtp_anneal/validation.json: scripts/evaluate_loss.py, batch 20, torch.bfloat16, attention flash, loss liger, torch 2.8.0+cu128; the trainer's own evaluation at this step gives the same value",
+      "note": "Track A scores the exact-budget final checkpoint; the first scheduled evaluation below the target was at step 18,000 (CE 3.0050244629383087)"
+    },
+    "actual_evaluation_token_positions": [
+      40960000,
+      81920000,
+      122880000,
+      163840000,
+      204800000,
+      245760000,
+      286720000,
+      327680000,
+      368640000,
+      409600000,
+      450560000,
+      491520000,
+      532480000,
+      573440000,
+      614400000,
+      655360000,
+      696320000,
+      737280000,
+      778240000,
+      819200000,
+      860160000,
+      901120000,
+      942080000,
+      983040000,
+      1024000000,
+      1064960000,
+      1105920000,
+      1146880000,
+      1187840000,
+      1228800000,
+      1269760000,
+      1310720000,
+      1351680000,
+      1392640000,
+      1433600000,
+      1474560000,
+      1515520000,
+      1556480000,
+      1597440000,
+      1638400000,
+      1679360000,
+      1720320000,
+      1761280000,
+      1802240000,
+      1843200000,
+      1884160000,
+      1925120000,
+      1966080000,
+      2007040000,
+      2048000000,
+      2088960000,
+      2129920000,
+      2170880000,
+      2211840000,
+      2252800000,
+      2293760000,
+      2334720000,
+      2375680000,
+      2416640000,
+      2457600000,
+      2498560000,
+      2539520000,
+      2580480000,
+      2621440000,
+      2662400000,
+      2703360000,
+      2744320000,
+      2785280000,
+      2826240000,
+      2867200000,
+      2908160000,
+      2949120000,
+      2990080000,
+      2999910400
+    ],
+    "checkpoint_sha256": "e762fe5887a7aa844dc0226d26adb948e56e8e37c6125d4ec51b620733a59f77",
+    "benchmark_outputs": [
+      {
+        "file": "submission/runs/r1_mtp_anneal/evaluation.json",
+        "zero_shot": true,
+        "limit": null,
+        "dataset_revisions": {
+          "Rowan/hellaswag": "218ec52e09a7e7462a5400043bb9a69a41d06b76",
+          "baber/piqa": "142f6d7367fd9877f0fb3b5734ea6a545f54cdd1",
+          "allenai/ai2_arc": "210d026faf9955653af8916fad021475a3f00453"
+        },
+        "results": [
+          {
+            "task": "hellaswag",
+            "course_metric": "acc_norm",
+            "acc": 0.29655447122087236,
+            "acc_stderr": 0.004558049018764774,
+            "acc_norm": 0.3361880103565027,
+            "acc_norm_stderr": 0.004714386376336985,
+            "examples": 10042
+          },
+          {
+            "task": "piqa",
+            "course_metric": "acc",
+            "acc": 0.6371055495103374,
+            "acc_stderr": 0.011218667570840779,
+            "acc_norm": 0.6300326441784548,
+            "acc_norm_stderr": 0.011264415223415222,
+            "examples": 1838
+          },
+          {
+            "task": "arc_easy",
+            "course_metric": "acc",
+            "acc": 0.5382996632996633,
+            "acc_stderr": 0.010229639820610701,
+            "acc_norm": 0.4819023569023569,
+            "acc_norm_stderr": 0.010253060653479045,
+            "examples": 2376
+          },
+          {
+            "task": "arc_challenge",
+            "course_metric": "acc_norm",
+            "acc": 0.2150170648464164,
+            "acc_stderr": 0.012005717634133543,
+            "acc_norm": 0.25,
+            "acc_norm_stderr": 0.012653835621466646,
+            "examples": 1172
+          }
+        ]
+      }
+    ],
+    "task_specific_outputs": [],
+    "test_set_status": "development set only: the public frozen validation set also guided our decisions; no hidden test set was provided"
+  },
+  "timing": {
+    "definition": "Track A has no timing metric; hours are reported as cost only (trainer start event to complete event)",
+    "process_to_target_seconds": null,
+    "training_start_to_target_seconds": null,
+    "compile_cache_policy": "not controlled: R1 ran on the same instance after pilots P0 and P, so TorchInductor/Triton caches were reused; no speed claims",
+    "segments_and_interruptions": [
+      {
+        "start_utc": "2026-12-09 16:47:24 UTC",
+        "end_utc": "2026-12-10 03:43:44 UTC",
+        "hours": 10.93884288907051,
+        "resume_from_step": 0,
+        "interruptions": 0
+      }
+    ],
+    "preprocessing_seconds": null,
+    "peak_allocated_gib": 19.3,
+    "peak_reserved_gib": null
+  },
+  "environment": {
+    "gpu_model_and_uuid": "1x NVIDIA RTX 3090 24 GB, rented on-demand on Vast.ai; GPU UUID not preserved in the saved logs",
+    "gpu_power_clock_policy": "provider default, not modified",
+    "driver_cuda_pytorch": "NVIDIA driver 580, PyTorch 2.8.0+cu128 (CUDA 12.8 wheels); Ubuntu 24.04, Python 3.12.16",
+    "package_versions_file": null,
+    "cpu_ram_storage": null,
+    "compile_and_thread_settings": "torch.compile mode=max-autotune-no-cudagraphs; attention backend flash, loss backend liger; launcher defaults OMP_NUM_THREADS=4 and TORCHINDUCTOR_COMPILE_THREADS=4 (not overridden)"
+  },
+  "correctness_checks": [
+    "scripts/check_starter.py: PASS (19 Python files); scripts/verify_artifacts.py --checkpoints none: PASS",
+    "CPU unit tests (python -m unittest discover -s tests): 72 run, OK, 4 skipped (3 CUDA/Liger tests, 1 optional compile test); optional compile test (MINIPLE_COMPILE_TEST=1): OK",
+    "tests/test_mtp.py (28 tests): schedule boundaries and auxiliary counts, t+k label alignment, sampled-softmax candidate support on real validation tokens, loss and all gradients against an explicit log-softmax reference (full and sampled), gradient accumulation, causality, validation without MTP, 146,496,016 parameters, launcher variables, tiny end-to-end run, stop/resume bitwise equal to an uninterrupted run, --mtp-schedule off bitwise equal to the unmodified trainer at 99aa2da",
+    "GPU (RTX 3090, 9 Dec 2026): full suite 72 run, 1 failure (LigerGpuTests.test_liger_sampled_softmax_bf16 on blocks.1.attn.sink_logits: 2.45e-7 vs tolerance 1.63e-7), 1 skipped (optional compile test); the two fp32 Liger tests pass. tools/diagnosi_liger.py (output runs/diagnosi_liger.txt): in fp32 every path matches float64 within 8e-6; in bf16 the unmodified course path has the same error size, so the tolerance is too tight for that tiny gradient. The test was not changed",
+    "Supplied checkpoint re-evaluated on our machine: 3.0082439556717873, identical to the reference (runs/reference_3b_validation.json)",
+    "Trainer and frozen evaluator agree exactly at step 18,310 for R0', R1 and R2"
+  ],
+  "limitations": [
+    "Single seed (1337): epsilon measures same-seed reproduction on our machine, not seed-to-seed variance",
+    "Development set only",
+    "Parity pilot P0 missed the pre-registered tolerance (+0.00344 vs 0.003), so the comparison uses our own control R0' on the same machine",
+    "The ablation R2 was launched after R1 and R0' were known; its planned condition (R1 below R0') held",
+    "The switch-off points (1/3 and 2/3 of training) were copied from the source record, not tuned",
+    "pip freeze files, full nvidia-smi output and the GPU UUID were not preserved"
+  ]
+}

@@ -1,0 +1,32 @@
+\begin{table*}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4.2pt}
+\caption{Results at the exact Track-A budget (frozen batch-20 BF16 evaluator, development set, seed 1337). All runs: 146,496,016 total = trainable = active parameters, 0 auxiliary. $^{a}$Plus 91,750,400 replayed tokens. $^{b}$Plus auxiliary prediction events, logged apart: 1,999,018,320 ($t{+}2$), 999,102,720 ($t{+}3$). $^{c}$Launcher time, supplied hardware. Time to target is not a Track-A metric.}
+\label{tab:main}
+\begin{tabular}{@{}lccclccc@{}}
+\toprule
+Configuration & Total / trainable params & Consumed tokens & Fixed CE & Target reached? & Time to target & GPU-hours & Peak VRAM \\
+\midrule
+Supplied baseline (not our run) & 146.5M / 146.5M & 2,999,910,400 & 3.008244 & reference & n/a & 10.58$^{c}$ & 19.25\,GiB \\
+R0$'$ control (same machine) & 146.5M / 146.5M & 2,999,910,400$^{a}$ & 3.010126 & no ($+0.0019$) & n/a & 10.59 & 19.24\,GiB \\
+R1 annealed MTP & 146.5M / 146.5M & 2,999,910,400$^{b}$ & \textbf{3.000474} & \textbf{yes} ($-0.0078$) & n/a & 10.94 & 19.30\,GiB \\
+R2 shuffled ablation & 146.5M / 146.5M & 2,999,910,400$^{b}$ & 3.018203 & no ($+0.0100$) & n/a & 10.86 & 19.30\,GiB \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\section{Introduction}
+\label{sec:intro}
+
+The MiniPLE challenge~\cite{miniple} trains a 146,496,016-parameter decoder (18 layers of width 640, local/global attention with learned sinks, Per-Layer Embeddings, Muon~\cite{muon} and AdamW) on one RTX~3090; its first 12,817 of 18,310 updates use a sampled softmax~\cite{pr360}.
+Track~A runs start from random weights, consume exactly 2,999,910,400 next-token targets of the course corpus~\cite{ultrafineweb} with seed 1337, and are scored by the full-vocabulary next-token CE on $128\times2048$ frozen validation targets (supplied baseline: 3.0082440).
+
+\paragraph{Question and claim.}
+Can future-token supervision, given only early in training, lower the final next-token CE?
+MTP densifies the training signal~\cite{gloeckle2024,deepseekv3}, but a constant MTP loss hurts small models: at 167M parameters, next-token perplexity is 15.23 without MTP and 15.98 with it~\cite[Tab.~3]{teoh2026}, and curricula that end in next-token training give mixed results~\cite{aynetdinov2025curriculum,aynetdinov2025babies}.
+A modded-nanogpt record~\cite{moddedmtp} anneals parameter-free MTP to zero; on a 124M GPT-2, removing it cost 0.0066 in validation loss.
+It was untested with a sampled softmax, PLE or 3B tokens.
+We claim that it lowers MiniPLE's final CE \emph{because} it predicts the true future.
+Our rule, fixed before any result: \emph{supported} if $\mathrm{CE}(\mathrm{R1})<\mathrm{CE}(\mathrm{R0}')-\varepsilon$ and $\mathrm{CE}(\mathrm{R1})<\mathrm{CE}(\mathrm{R2})-\varepsilon$, \emph{refuted} if $\mathrm{CE}(\mathrm{R1})\ge\mathrm{CE}(\mathrm{R0}')$, inconclusive otherwise (R1: candidate; R0$'$: unchanged control on our machine; R2: ablation; $\varepsilon=|\mathrm{CE}(\mathrm{R0}')-3.0082|$).
+The primary target is met and the rule returns \emph{supported}.

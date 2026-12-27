@@ -1,3 +1,6 @@
+> **MiniPLE challenge, Track A submission: annealed parameter-free multi-token prediction.**
+> This repository is the course repository [spindro/miniple-challenge](https://github.com/spindro/miniple-challenge) at commit `99aa2da` (full history kept) plus our change, applied directly to the source in commit [`4662be5`](https://github.com/FlavioBerardocco/miniple-mtp/commit/4662be5fd9cf6f0848f2ad52a4e940c2e284f09b). Report, results, raw logs and reproduction commands are in [`submission/`](submission/README.md). Everything below this note is the course README, unchanged.
+
 # MiniPLE: small language models, measurable improvements
 
 Build and test an improvement to a **146,496,016-parameter language model** on **one NVIDIA RTX 3090 (24 GB)**. Choose one main track, state a hypothesis, run controlled experiments, and explain what the evidence supports. A well-explained negative result is a valid research outcome.

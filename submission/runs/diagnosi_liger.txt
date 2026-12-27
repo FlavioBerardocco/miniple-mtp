@@ -1,0 +1,99 @@
+torch 2.8.0+cu128, device cuda, backend veloce: liger
+
+=== softmax completa, fp32 ===
+  liger   MTP  : loss 18.24128532 (rif. f64 18.24128544), errore relativo max 5.12e-06
+  chunked MTP  : loss 18.24128532 (rif. f64 18.24128544), errore relativo max 7.80e-06
+  liger   noMTP: loss 10.42397022 (rif. f64 10.42397027), errore relativo max 1.71e-06
+  chunked noMTP: loss 10.42397022 (rif. f64 10.42397027), errore relativo max 2.39e-06
+  parametro                             liger+MTP    chunked+MTP    liger+noMTP  chunked+noMTP
+  blocks.0.attn.sink_logits              7.85e-07       1.20e-06       1.19e-06       5.21e-07
+  blocks.1.attn.sink_logits              5.12e-06       7.80e-06       1.71e-06       2.39e-06
+  norma del gradiente f64 di sink_logits (MTP): {'blocks.0.attn.sink_logits': '4.77e-05', 'blocks.1.attn.sink_logits': '5.55e-06'}
+
+=== softmax completa, bf16 ===
+  liger   MTP  : loss 18.24157143 (rif. f64 18.24128544), errore relativo max 9.28e-02
+  chunked MTP  : loss 18.24156952 (rif. f64 18.24128544), errore relativo max 6.33e-02
+  liger   noMTP: loss 10.42416954 (rif. f64 10.42397027), errore relativo max 3.39e-02
+  chunked noMTP: loss 10.42416859 (rif. f64 10.42397027), errore relativo max 3.32e-02
+  parametro                             liger+MTP    chunked+MTP    liger+noMTP  chunked+noMTP
+  token_embedding.weight                 1.89e-02       2.00e-02       1.73e-02       1.74e-02
+  ple_embedding.weight                   2.38e-02       2.51e-02       2.03e-02       2.03e-02
+  ple_context_norm.weight                2.61e-02       2.84e-02       2.12e-02       2.27e-02
+  ple_context_proj.weight                2.37e-02       2.49e-02       2.02e-02       2.00e-02
+  blocks.0.attn.sink_logits              2.03e-02       3.02e-02       9.51e-03       4.65e-03
+  blocks.0.attn.norm.weight              1.80e-02       1.70e-02       1.98e-02       2.19e-02
+  blocks.0.attn.qkv_proj.weight          1.73e-02       1.77e-02       1.68e-02       1.76e-02
+  blocks.0.attn.q_norm.weight            1.51e-02       1.48e-02       1.70e-02       1.64e-02
+  blocks.0.attn.k_norm.weight            1.52e-02       1.44e-02       1.62e-02       1.54e-02
+  blocks.0.attn.out_proj.weight          1.55e-02       1.57e-02       1.49e-02       1.56e-02
+  blocks.0.mlp.norm.weight               1.74e-02       1.77e-02       1.45e-02       1.40e-02
+  blocks.0.mlp.fc1.weight                1.86e-02       1.91e-02       1.74e-02       1.77e-02
+  blocks.0.mlp.fc2.weight                1.78e-02       1.81e-02       1.68e-02       1.74e-02
+  blocks.0.ple.ple_norm.weight           3.02e-02       2.74e-02       2.90e-02       3.32e-02
+  blocks.0.ple.gate.weight               1.72e-02       1.78e-02       1.58e-02       1.67e-02
+  blocks.0.ple.out_proj.weight           1.75e-02       1.71e-02       1.85e-02       1.80e-02
+  blocks.0.ple.out_norm.weight           1.71e-02       1.72e-02       2.04e-02       1.95e-02
+  blocks.1.attn.sink_logits              9.28e-02       6.33e-02       1.56e-02       1.29e-02
+  blocks.1.attn.norm.weight              1.98e-02       1.89e-02       2.18e-02       2.13e-02
+  blocks.1.attn.qkv_proj.weight          2.05e-02       2.03e-02       2.16e-02       2.15e-02
+  blocks.1.attn.q_norm.weight            2.71e-02       2.78e-02       3.14e-02       3.21e-02
+  blocks.1.attn.k_norm.weight            2.49e-02       2.38e-02       3.39e-02       3.12e-02
+  blocks.1.attn.out_proj.weight          1.93e-02       1.90e-02       2.01e-02       1.96e-02
+  blocks.1.mlp.norm.weight               2.20e-02       2.20e-02       2.00e-02       2.07e-02
+  blocks.1.mlp.fc1.weight                2.03e-02       2.03e-02       1.99e-02       1.98e-02
+  blocks.1.mlp.fc2.weight                1.65e-02       1.62e-02       1.76e-02       1.74e-02
+  blocks.1.ple.ple_norm.weight           1.39e-02       1.17e-02       1.64e-02       1.60e-02
+  blocks.1.ple.gate.weight               1.89e-02       1.79e-02       2.21e-02       2.08e-02
+  blocks.1.ple.out_proj.weight           1.16e-02       1.19e-02       1.22e-02       1.23e-02
+  blocks.1.ple.out_norm.weight           1.45e-02       1.52e-02       1.57e-02       1.62e-02
+  final_norm.weight                      9.63e-03       9.64e-03       1.12e-02       1.16e-02
+  norma del gradiente f64 di sink_logits (MTP): {'blocks.0.attn.sink_logits': '4.77e-05', 'blocks.1.attn.sink_logits': '5.55e-06'}
+
+=== softmax campionata, fp32 ===
+  liger   MTP  : loss 16.20577240 (rif. f64 16.20577158), errore relativo max 4.93e-06
+  chunked MTP  : loss 16.20577049 (rif. f64 16.20577158), errore relativo max 5.90e-06
+  liger   noMTP: loss 9.26081944 (rif. f64 9.26081937), errore relativo max 1.66e-06
+  chunked noMTP: loss 9.26081944 (rif. f64 9.26081937), errore relativo max 1.90e-06
+  parametro                             liger+MTP    chunked+MTP    liger+noMTP  chunked+noMTP
+  blocks.0.attn.sink_logits              1.14e-06       4.47e-07       3.74e-07       5.44e-08
+  blocks.1.attn.sink_logits              4.93e-06       5.90e-06       1.66e-06       1.90e-06
+  norma del gradiente f64 di sink_logits (MTP): {'blocks.0.attn.sink_logits': '4.43e-05', 'blocks.1.attn.sink_logits': '5.47e-06'}
+
+=== softmax campionata, bf16 ===
+  liger   MTP  : loss 16.20605850 (rif. f64 16.20577158), errore relativo max 4.23e-02
+  chunked MTP  : loss 16.20605659 (rif. f64 16.20577158), errore relativo max 7.68e-02
+  liger   noMTP: loss 9.26101875 (rif. f64 9.26081937), errore relativo max 3.18e-02
+  chunked noMTP: loss 9.26101875 (rif. f64 9.26081937), errore relativo max 3.34e-02
+  parametro                             liger+MTP    chunked+MTP    liger+noMTP  chunked+noMTP
+  token_embedding.weight                 1.83e-02       1.92e-02       1.78e-02       1.73e-02
+  ple_embedding.weight                   2.22e-02       2.38e-02       1.99e-02       2.01e-02
+  ple_context_norm.weight                2.51e-02       2.83e-02       2.26e-02       2.39e-02
+  ple_context_proj.weight                2.18e-02       2.34e-02       1.97e-02       2.01e-02
+  blocks.0.attn.sink_logits              3.52e-02       3.88e-02       7.42e-03       6.68e-03
+  blocks.0.attn.norm.weight              1.52e-02       1.65e-02       2.07e-02       2.08e-02
+  blocks.0.attn.qkv_proj.weight          1.71e-02       1.72e-02       1.84e-02       1.79e-02
+  blocks.0.attn.q_norm.weight            1.53e-02       1.67e-02       1.65e-02       1.60e-02
+  blocks.0.attn.k_norm.weight            1.48e-02       1.69e-02       1.61e-02       1.60e-02
+  blocks.0.attn.out_proj.weight          1.45e-02       1.47e-02       1.68e-02       1.62e-02
+  blocks.0.mlp.norm.weight               1.70e-02       1.52e-02       1.63e-02       1.53e-02
+  blocks.0.mlp.fc1.weight                1.86e-02       1.85e-02       1.87e-02       1.77e-02
+  blocks.0.mlp.fc2.weight                1.71e-02       1.76e-02       1.72e-02       1.67e-02
+  blocks.0.ple.ple_norm.weight           2.52e-02       2.39e-02       2.96e-02       3.00e-02
+  blocks.0.ple.gate.weight               1.71e-02       1.77e-02       1.76e-02       1.65e-02
+  blocks.0.ple.out_proj.weight           1.76e-02       1.82e-02       1.81e-02       1.74e-02
+  blocks.0.ple.out_norm.weight           1.90e-02       1.93e-02       2.06e-02       2.05e-02
+  blocks.1.attn.sink_logits              4.23e-02       7.68e-02       1.19e-02       1.13e-02
+  blocks.1.attn.norm.weight              1.75e-02       1.81e-02       2.09e-02       2.09e-02
+  blocks.1.attn.qkv_proj.weight          2.06e-02       2.05e-02       2.10e-02       2.11e-02
+  blocks.1.attn.q_norm.weight            3.04e-02       2.83e-02       3.18e-02       3.14e-02
+  blocks.1.attn.k_norm.weight            2.77e-02       2.57e-02       3.17e-02       3.34e-02
+  blocks.1.attn.out_proj.weight          1.82e-02       1.86e-02       1.90e-02       1.93e-02
+  blocks.1.mlp.norm.weight               2.18e-02       2.29e-02       2.00e-02       1.98e-02
+  blocks.1.mlp.fc1.weight                1.98e-02       1.97e-02       2.03e-02       1.97e-02
+  blocks.1.mlp.fc2.weight                1.58e-02       1.64e-02       1.75e-02       1.75e-02
+  blocks.1.ple.ple_norm.weight           1.29e-02       1.08e-02       1.74e-02       1.29e-02
+  blocks.1.ple.gate.weight               1.87e-02       1.95e-02       2.08e-02       2.08e-02
+  blocks.1.ple.out_proj.weight           1.16e-02       1.16e-02       1.23e-02       1.24e-02
+  blocks.1.ple.out_norm.weight           1.38e-02       1.41e-02       1.51e-02       1.57e-02
+  final_norm.weight                      9.48e-03       9.42e-03       1.08e-02       1.10e-02
+  norma del gradiente f64 di sink_logits (MTP): {'blocks.0.attn.sink_logits': '4.43e-05', 'blocks.1.attn.sink_logits': '5.47e-06'}
