@@ -1,6 +1,6 @@
 # Track A submission: annealed parameter-free multi-token prediction
 
-MiniPLE challenge, Track A (lower frozen validation loss at the same token budget, from random initialization). Team: Flavio Berardocco, Flavia Celani, Flavio Corlito, Carolina Faramondi (Sapienza University of Rome).
+MiniPLE challenge, Track A (lower frozen validation loss at the same token budget, from random initialization). Team "I Flavi + 1": Flavio Berardocco, Flavia Celani, Flavio Corlito, Carolina Faramondi (Sapienza University of Rome).
 
 **Result.** Adding the targets t+2 and t+3 to the training loss, scored with the same next-token logits (no new parameters) and switched off by two thirds of training, gives a frozen validation CE of **3.000474**, against 3.010126 for an unchanged control trained on the same GPU and 3.018203 for an ablation with shuffled future targets. The course target 3.0082439556717873 is met, and our pre-registered rule rates the hypothesis **supported**, as a single-seed, development-set result.
 
